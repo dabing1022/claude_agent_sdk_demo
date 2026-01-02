@@ -160,32 +160,6 @@ def sse_event(event_type: str, **data) -> str:
 
 async def stream_with_tools(prompt: str, tool_set: str) -> AsyncGenerator[str, None]:
     """带工具的流式查询"""
-    import os
-    
-    # 检查 API 配置
-    base_url = os.getenv("ANTHROPIC_BASE_URL", "")
-    if base_url and "anthropic.com" not in base_url:
-        yield sse_event("error", 
-            message=f"⚠️ 检测到非官方 API: {base_url}\n\n"
-                   "Claude Agent SDK 仅支持官方 Anthropic API。\n"
-                   "请设置正确的环境变量：\n"
-                   "- ANTHROPIC_API_KEY=sk-ant-xxx\n"
-                   "- 移除或注释 ANTHROPIC_BASE_URL\n\n"
-                   "第三方 API（如 Kimi、DeepSeek）不兼容。"
-        )
-        yield "data: [DONE]\n\n"
-        return
-    
-    api_key = os.getenv("ANTHROPIC_API_KEY", "")
-    if not api_key or not api_key.startswith("sk-ant-"):
-        yield sse_event("error",
-            message="⚠️ 未检测到有效的 Anthropic API Key\n\n"
-                   "请设置环境变量：\n"
-                   "ANTHROPIC_API_KEY=sk-ant-xxx\n\n"
-                   "获取 API Key: https://console.anthropic.com/"
-        )
-        yield "data: [DONE]\n\n"
-        return
     
     # 根据选择配置工具
     mcp_servers = {}
@@ -220,6 +194,10 @@ async def stream_with_tools(prompt: str, tool_set: str) -> AsyncGenerator[str, N
     yield sse_event("start", tool_set=tool_set, available_tools=allowed_tools)
 
     try:
+        # 添加小延迟确保进程初始化完成
+        import asyncio
+        await asyncio.sleep(0.1)
+        
         async for message in query(prompt=prompt, options=options):
             if isinstance(message, AssistantMessage):
                 for block in message.content:
@@ -245,41 +223,16 @@ async def stream_with_tools(prompt: str, tool_set: str) -> AsyncGenerator[str, N
 
     except BaseException as e:
         # 处理 ExceptionGroup（Python 3.11+ TaskGroup 异常）
-        import traceback
         error_msg = str(e)
         error_type = type(e).__name__
         
-        # 输出完整的错误堆栈用于调试
-        print(f"[ERROR] {error_type}: {error_msg}")
-        print("[ERROR] 完整堆栈:")
-        traceback.print_exc()
-        
         if hasattr(e, 'exceptions'):
             # ExceptionGroup: 提取子异常信息
-            print(f"[ERROR] ExceptionGroup 包含 {len(e.exceptions)} 个子异常:")
-            for i, sub_e in enumerate(e.exceptions):
-                print(f"[ERROR]   子异常 {i+1}: {type(sub_e).__name__}: {sub_e}")
-            sub_errors = [f"{type(sub_e).__name__}: {str(sub_e)}" for sub_e in e.exceptions]
+            sub_errors = [str(sub_e) for sub_e in e.exceptions]
             error_msg = "; ".join(sub_errors)
-        
-        # 特殊处理 ProcessTransport 错误
-        # 常见原因：
-        # 1. 使用非官方 API（如 Kimi、DeepSeek）
-        # 2. 在响应迭代完成后调用 rewind_files() 等方法
-        # 3. CLI 进程意外终止
-        if "ProcessTransport" in error_msg or "not ready for writing" in error_msg:
-            user_msg = (
-                "⚠️ CLI 进程通信错误\n\n"
-                "可能原因：\n"
-                "1. 使用了非官方 API（需要 Anthropic 官方 API）\n"
-                "2. 会话已关闭后尝试操作（如 rewind_files）\n"
-                "3. 进程意外终止\n\n"
-                "请检查 API 配置或重试。"
-            )
-        else:
-            user_msg = error_msg
-        
-        yield sse_event("error", message=user_msg, error_type=error_type, details=error_msg)
+
+        print(f"[ERROR] {error_type}: {error_msg}")
+        yield sse_event("error", message=error_msg, error_type=error_type)
 
     yield "data: [DONE]\n\n"
 

@@ -31,7 +31,67 @@ Claude Agent SDK 通过 Claude Code CLI 工作，仅支持 Anthropic 官方 API�
 - ❌ Kimi (moonshot.cn)
 - ❌ DeepSeek
 - ❌ OpenAI
+- ❌ anyrouter.top 等 API 代理服务
 - ❌ 任何 OpenAI 兼容接口
+
+#### 🔬 深入技术分析：为什么第三方 API 会导致此错误？
+
+**错误链分析：**
+
+```
+第三方 API (如 anyrouter.top)
+    ↓
+不支持 /v1/messages/count_tokens 端点 (返回 404)
+    ↓
+CLI 内部调用失败，进入错误状态
+    ↓
+流式传输也失败 ("request ended without sending any chunks")
+    ↓
+CLI 进程异常终止或进入不可用状态
+    ↓
+ProcessTransport._ready = False
+    ↓
+后续写入触发 "ProcessTransport is not ready for writing"
+```
+
+**实际日志证据：**
+
+1. **API 配置检测：**
+```
+ANTHROPIC_BASE_URL: https://anyrouter.top
+[WARNING] ANTHROPIC_BASE_URL 设置为非官方 API: https://anyrouter.top
+```
+
+2. **关键端点不支持（核心问题）：**
+```
+[CLI STDERR] [ERROR] "Error: Error: 404 {"error":{"message":"Invalid URL (POST /v1/messages/count_tokens)","type":"invalid_request_error"...
+```
+> 第三方 API 代理通常只实现 `/v1/messages` 主端点，但 Claude Code CLI 还需要调用 `/v1/messages/count_tokens` 来计算 token 数量。
+
+3. **流式传输协议不兼容：**
+```
+[CLI STDERR] [ERROR] Error streaming, falling back to non-streaming mode: request ended without sending any chunks
+```
+
+4. **最终触发 ProcessTransport 错误：**
+```
+[ERROR] ExceptionGroup: ProcessTransport is not ready for writing
+```
+
+**源码层面的解释：**
+
+在 `subprocess_cli.py` 中，当 CLI 进程遇到 API 错误后：
+
+```python
+# 第 528-529 行
+if not self._ready or not self._stdin_stream:
+    raise CLIConnectionError("ProcessTransport is not ready for writing")
+```
+
+`_ready` 状态会在以下情况被设置为 `False`：
+- 进程关闭时 (`close()` 方法)
+- 写入失败时
+- 进程异常退出时
 
 **检测方法：**
 ```python
@@ -47,10 +107,21 @@ if base_url and "anthropic.com" not in base_url:
 ANTHROPIC_API_KEY=sk-ant-xxxxx  # 必须是官方 API Key
 # 删除以下配置
 # ANTHROPIC_BASE_URL=https://api.moonshot.cn/anthropic
+# ANTHROPIC_BASE_URL=https://anyrouter.top
 # ANTHROPIC_AUTH_TOKEN=...
 ```
 
 获取官方 API Key: https://console.anthropic.com/
+
+#### 📊 第三方 API 缺失的功能
+
+| 端点/功能 | 官方 API | 第三方代理 |
+|-----------|----------|------------|
+| `/v1/messages` | ✅ | ✅ |
+| `/v1/messages/count_tokens` | ✅ | ❌ (404) |
+| 完整流式传输协议 | ✅ | ⚠️ 部分支持 |
+| 组织设置检查 | ✅ | ❌ (401) |
+| Claude Code CLI 兼容 | ✅ | ❌ |
 
 ---
 

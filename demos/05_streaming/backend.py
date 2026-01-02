@@ -89,7 +89,6 @@ async def stream_with_details(
             "mcp__demo__search_info",
         ],
         include_partial_messages=include_partial,
-        extra_args={"replay-user-messages": None},  # 获取 UserMessage UUID
         system_prompt="你是一个智能助手，可以获取天气和搜索信息。请详细回答问题。",
         max_turns=10,
         max_thinking_tokens=1000 if enable_thinking else None,
@@ -274,6 +273,6 @@ async def get_info():
         ],
         "options": [
             {"name": "include_partial_messages", "description": "启用流式部分更新"},
-            {"name": "replay-user-messages", "description": "获取用户消息 UUID"},
+            {"name": "max_thinking_tokens", "description": "启用思考模式的最大 token 数"},
         ]
     }
