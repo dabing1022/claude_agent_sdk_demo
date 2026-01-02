@@ -11,6 +11,110 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+
+class ChatService:
+    """聊天服务，封装与 LLM 的交互逻辑"""
+
+    TOOLS = [
+        {
+            "name": "add",
+            "description": "Add two numbers together",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "a": {"type": "number", "description": "First number"},
+                    "b": {"type": "number", "description": "Second number"},
+                },
+                "required": ["a", "b"],
+            },
+        },
+        {
+            "name": "multiply",
+            "description": "Multiply two numbers together",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "a": {"type": "number", "description": "First number"},
+                    "b": {"type": "number", "description": "Second number"},
+                },
+                "required": ["a", "b"],
+            },
+        },
+        {
+            "name": "divide",
+            "description": "Divide first number by second number",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "a": {"type": "number", "description": "Numerator"},
+                    "b": {"type": "number", "description": "Denominator"},
+                },
+                "required": ["a", "b"],
+            },
+        },
+    ]
+
+    def __init__(self):
+        self.model = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514")
+        api_key = os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")
+        base_url = os.getenv("ANTHROPIC_BASE_URL")
+        self.client = anthropic.AsyncAnthropic(api_key=api_key, base_url=base_url)
+
+    def _execute_tool(self, name: str, input_data: dict[str, Any]) -> str:
+        a, b = input_data.get("a", 0), input_data.get("b", 0)
+        match name:
+            case "add":
+                return f"{a} + {b} = {a + b}"
+            case "multiply":
+                return f"{a} × {b} = {a * b}"
+            case "divide":
+                return "Error: Division by zero" if b == 0 else f"{a} ÷ {b} = {a / b}"
+            case _:
+                return f"Unknown tool: {name}"
+
+    @staticmethod
+    def _sse(event_type: str, **data) -> str:
+        return f"data: {json.dumps({'type': event_type, **data})}\n\n"
+
+    async def stream(self, prompt: str) -> AsyncGenerator[str, None]:
+        messages: list[dict] = [{"role": "user", "content": prompt}]
+
+        while True:
+            async with self.client.messages.stream(
+                model=self.model, max_tokens=1024, tools=self.TOOLS, messages=messages
+            ) as stream:
+                async for event in stream:
+                    if event.type == "content_block_delta" and hasattr(event.delta, "text"):
+                        yield self._sse("text_delta", content=event.delta.text)
+
+                response = await stream.get_final_message()
+
+            if response.stop_reason != "tool_use":
+                break
+
+            # 处理工具调用
+            tool_results = []
+            for block in response.content:
+                if block.type != "tool_use":
+                    continue
+
+                yield self._sse("tool_use", name=block.name, input=block.input)
+                result = self._execute_tool(block.name, block.input)
+                yield self._sse("tool_result", name=block.name, result=result)
+
+                tool_results.append({
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": result,
+                })
+
+            messages.append({"role": "assistant", "content": response.content})
+            messages.append({"role": "user", "content": tool_results})
+
+        yield "data: [DONE]\n\n"
+
+
+# FastAPI 应用
 app = FastAPI()
 
 app.add_middleware(
@@ -21,182 +125,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 定义计算器工具
-TOOLS = [
-    {
-        "name": "add",
-        "description": "Add two numbers together",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "a": {"type": "number", "description": "First number"},
-                "b": {"type": "number", "description": "Second number"},
-            },
-            "required": ["a", "b"],
-        },
-    },
-    {
-        "name": "multiply",
-        "description": "Multiply two numbers together",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "a": {"type": "number", "description": "First number"},
-                "b": {"type": "number", "description": "Second number"},
-            },
-            "required": ["a", "b"],
-        },
-    },
-    {
-        "name": "divide",
-        "description": "Divide first number by second number",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "a": {"type": "number", "description": "Numerator"},
-                "b": {"type": "number", "description": "Denominator"},
-            },
-            "required": ["a", "b"],
-        },
-    },
-]
-
-
-def execute_tool(name: str, input_data: dict[str, Any]) -> str:
-    """执行工具并返回结果"""
-    a = input_data.get("a", 0)
-    b = input_data.get("b", 0)
-
-    if name == "add":
-        result = a + b
-        return f"{a} + {b} = {result}"
-    elif name == "multiply":
-        result = a * b
-        return f"{a} × {b} = {result}"
-    elif name == "divide":
-        if b == 0:
-            return "Error: Division by zero"
-        result = a / b
-        return f"{a} ÷ {b} = {result}"
-    else:
-        return f"Unknown tool: {name}"
+chat_service = ChatService()
 
 
 class ChatRequest(BaseModel):
     message: str
 
 
-async def stream_chat(prompt: str) -> AsyncGenerator[str, None]:
-    client = anthropic.Anthropic()
-
-    messages = [{"role": "user", "content": prompt}]
-
-    # 第一次调用，可能会返回工具调用
-    with client.messages.stream(
-        model="claude-sonnet-4-20250514",
-        max_tokens=1024,
-        tools=TOOLS,
-        messages=messages,
-    ) as stream:
-        collected_text = ""
-        tool_uses = []
-
-        for event in stream:
-            if event.type == "content_block_delta":
-                if hasattr(event.delta, "text"):
-                    collected_text += event.delta.text
-                    yield f"data: {json.dumps({'type': 'text_delta', 'content': event.delta.text})}\n\n"
-
-            elif event.type == "content_block_start":
-                if event.content_block.type == "tool_use":
-                    tool_uses.append({
-                        "id": event.content_block.id,
-                        "name": event.content_block.name,
-                        "input": {},
-                    })
-                    yield f"data: {json.dumps({'type': 'tool_start', 'name': event.content_block.name})}\n\n"
-
-            elif event.type == "content_block_delta":
-                if hasattr(event.delta, "partial_json") and tool_uses:
-                    # 累积工具输入的 JSON
-                    pass
-
-        # 获取最终消息
-        final_message = stream.get_final_message()
-
-    # 检查是否需要执行工具
-    if final_message.stop_reason == "tool_use":
-        # 提取工具调用
-        tool_use_blocks = [
-            block for block in final_message.content if block.type == "tool_use"
-        ]
-
-        # 执行工具并收集结果
-        tool_results = []
-        for tool_block in tool_use_blocks:
-            yield f"data: {json.dumps({'type': 'tool_use', 'name': tool_block.name, 'input': tool_block.input})}\n\n"
-
-            result = execute_tool(tool_block.name, tool_block.input)
-
-            yield f"data: {json.dumps({'type': 'tool_result', 'name': tool_block.name, 'result': result})}\n\n"
-
-            tool_results.append({
-                "type": "tool_result",
-                "tool_use_id": tool_block.id,
-                "content": result,
-            })
-
-        # 继续对话，让 Claude 基于工具结果生成回复
-        messages.append({"role": "assistant", "content": final_message.content})
-        messages.append({"role": "user", "content": tool_results})
-
-        # 循环处理，直到不再需要工具调用
-        while True:
-            with client.messages.stream(
-                model="claude-sonnet-4-20250514",
-                max_tokens=1024,
-                tools=TOOLS,
-                messages=messages,
-            ) as stream:
-                for event in stream:
-                    if event.type == "content_block_delta":
-                        if hasattr(event.delta, "text"):
-                            yield f"data: {json.dumps({'type': 'text_delta', 'content': event.delta.text})}\n\n"
-
-                final_message = stream.get_final_message()
-
-            if final_message.stop_reason != "tool_use":
-                break
-
-            # 继续处理更多工具调用
-            tool_use_blocks = [
-                block for block in final_message.content if block.type == "tool_use"
-            ]
-
-            tool_results = []
-            for tool_block in tool_use_blocks:
-                yield f"data: {json.dumps({'type': 'tool_use', 'name': tool_block.name, 'input': tool_block.input})}\n\n"
-
-                result = execute_tool(tool_block.name, tool_block.input)
-
-                yield f"data: {json.dumps({'type': 'tool_result', 'name': tool_block.name, 'result': result})}\n\n"
-
-                tool_results.append({
-                    "type": "tool_result",
-                    "tool_use_id": tool_block.id,
-                    "content": result,
-                })
-
-            messages.append({"role": "assistant", "content": final_message.content})
-            messages.append({"role": "user", "content": tool_results})
-
-    yield "data: [DONE]\n\n"
-
-
 @app.post("/api/chat")
 async def chat(request: ChatRequest):
     return StreamingResponse(
-        stream_chat(request.message),
+        chat_service.stream(request.message),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -214,4 +153,4 @@ async def health():
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=8000, reload=True)
