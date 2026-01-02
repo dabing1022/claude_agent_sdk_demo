@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo 7: 子代理</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --bg-tertiary: #1a1a25;
+            --text-primary: #e4e4e7;
+            --text-secondary: #71717a;
+            --accent-indigo: #818cf8;
+            --accent-violet: #a78bfa;
+            --accent-purple: #c084fc;
+            --accent-fuchsia: #e879f9;
+            --accent-pink: #f472b6;
+            --accent-emerald: #34d399;
+            --accent-cyan: #22d3ee;
+            --accent-amber: #fbbf24;
+            --border-color: #27272a;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            background-image: 
+                radial-gradient(ellipse at 0% 0%, rgba(129, 140, 248, 0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 100% 100%, rgba(192, 132, 252, 0.08) 0%, transparent 50%);
+        }
+
+        .container {
+            max-width: 1500px;
+            margin: 0 auto;
+            padding: 1.5rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+            padding: 1.5rem;
+            background: linear-gradient(135deg, var(--bg-secondary), var(--bg-tertiary));
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+        }
+
+        header h1 {
+            font-size: 1.75rem;
+            background: linear-gradient(135deg, var(--accent-indigo), var(--accent-purple), var(--accent-fuchsia));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            gap: 1.5rem;
+        }
+
+        .sidebar { display: flex; flex-direction: column; gap: 1rem; }
+
+        .panel {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            padding: 1rem;
+        }
+
+        .panel h3 {
+            font-size: 0.9rem;
+            color: var(--accent-violet);
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .agent-list { list-style: none; }
+
+        .agent-item {
+            padding: 1rem;
+            background: var(--bg-tertiary);
+            border-radius: 10px;
+            margin-bottom: 0.75rem;
+            border: 1px solid transparent;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .agent-item:hover { border-color: var(--accent-violet); }
+        .agent-item.active {
+            border-color: var(--accent-purple);
+            background: rgba(168, 139, 250, 0.1);
+        }
+
+        .agent-header {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .agent-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+        }
+
+        .agent-icon.researcher { background: rgba(34, 211, 238, 0.2); }
+        .agent-icon.writer { background: rgba(251, 191, 36, 0.2); }
+        .agent-icon.translator { background: rgba(52, 211, 153, 0.2); }
+        .agent-icon.code_reviewer { background: rgba(244, 114, 182, 0.2); }
+
+        .agent-name {
+            font-weight: 600;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+        }
+
+        .agent-name.researcher { color: var(--accent-cyan); }
+        .agent-name.writer { color: var(--accent-amber); }
+        .agent-name.translator { color: var(--accent-emerald); }
+        .agent-name.code_reviewer { color: var(--accent-pink); }
+
+        .agent-desc {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            line-height: 1.4;
+        }
+
+        .agent-tools {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.375rem;
+            margin-top: 0.5rem;
+        }
+
+        .agent-tool {
+            padding: 0.25rem 0.5rem;
+            background: var(--bg-primary);
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-secondary);
+        }
+
+        .agent-toggle {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+            border: 2px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .agent-item.active .agent-toggle {
+            background: var(--accent-purple);
+            border-color: var(--accent-purple);
+        }
+
+        .agent-item.active .agent-toggle::after {
+            content: '✓';
+            color: white;
+            font-size: 0.75rem;
+        }
+
+        .chat-section {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 60vh;
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+        }
+
+        .messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1.25rem;
+        }
+
+        .message {
+            margin-bottom: 1rem;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user { display: flex; justify-content: flex-end; }
+
+        .bubble {
+            max-width: 75%;
+            padding: 0.875rem 1rem;
+            border-radius: 12px;
+        }
+
+        .message.user .bubble {
+            background: linear-gradient(135deg, var(--accent-indigo), var(--accent-purple));
+        }
+
+        .message.assistant .bubble {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+        }
+
+        .message.agent {
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
+        }
+
+        .message.agent.researcher {
+            background: rgba(34, 211, 238, 0.1);
+            border: 1px solid rgba(34, 211, 238, 0.3);
+        }
+
+        .message.agent.writer {
+            background: rgba(251, 191, 36, 0.1);
+            border: 1px solid rgba(251, 191, 36, 0.3);
+        }
+
+        .message.agent.translator {
+            background: rgba(52, 211, 153, 0.1);
+            border: 1px solid rgba(52, 211, 153, 0.3);
+        }
+
+        .message.agent.code_reviewer {
+            background: rgba(244, 114, 182, 0.1);
+            border: 1px solid rgba(244, 114, 182, 0.3);
+        }
+
+        .message.tool {
+            padding: 0.75rem 1rem;
+            background: rgba(129, 140, 248, 0.05);
+            border: 1px solid rgba(129, 140, 248, 0.2);
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+        }
+
+        .input-area {
+            padding: 1rem;
+            background: var(--bg-tertiary);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            gap: 1rem;
+        }
+
+        .input-area input {
+            flex: 1;
+            padding: 0.875rem 1rem;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 0.95rem;
+        }
+
+        .input-area input:focus {
+            outline: none;
+            border-color: var(--accent-purple);
+        }
+
+        .input-area button {
+            padding: 0.875rem 1.5rem;
+            background: linear-gradient(135deg, var(--accent-indigo), var(--accent-purple));
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .input-area button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .quick-prompts {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+
+        .quick-prompt {
+            padding: 0.5rem 0.875rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .quick-prompt:hover {
+            border-color: var(--accent-purple);
+            color: var(--text-primary);
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.75rem 1rem;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            font-size: 0.85rem;
+            margin-top: 1rem;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-emerald);
+            margin-right: 0.5rem;
+            display: inline-block;
+        }
+
+        .status-dot.loading { animation: pulse 1s infinite; background: var(--accent-amber); }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🤖 Demo 7: 子代理</h1>
+            <p style="color: var(--text-secondary); margin-top: 0.5rem;">专门化的子代理进行任务委派和多代理协作</p>
+        </header>
+
+        <div class="main-grid">
+            <div class="sidebar">
+                <div class="panel">
+                    <h3>👥 选择代理</h3>
+                    <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.75rem;">点击切换代理的启用状态</p>
+                    <ul class="agent-list" id="agentList"></ul>
+                </div>
+            </div>
+
+            <div class="chat-section">
+                <div class="chat-container">
+                    <div class="messages" id="messages"></div>
+                    <div class="input-area">
+                        <input type="text" id="input" placeholder="描述你的任务，让代理们协作完成..." autofocus>
+                        <button id="sendBtn">发送</button>
+                    </div>
+                </div>
+
+                <div class="quick-prompts">
+                    <span class="quick-prompt" data-prompt="搜索最新的 AI 技术趋势，然后写一份简短的报告">📊 研究+写作</span>
+                    <span class="quick-prompt" data-prompt="审查这段 Python 代码并优化性能: def fib(n): return fib(n-1)+fib(n-2) if n>1 else n">🔍 代码审查</span>
+                    <span class="quick-prompt" data-prompt="将这段话翻译成英文和日文: 人工智能正在改变世界">🌍 多语言翻译</span>
+                    <span class="quick-prompt" data-prompt="搜索 React 最佳实践，分析数据，然后生成一份技术报告">🔬 综合任务</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="status-bar">
+            <div>
+                <span class="status-dot" id="statusDot"></span>
+                <span id="status">就绪</span>
+            </div>
+            <span style="color: var(--accent-emerald); font-family: 'JetBrains Mono', monospace;" id="totalCost"></span>
+        </div>
+    </div>
+
+    <script>
+        const agentListEl = document.getElementById('agentList');
+        const messagesEl = document.getElementById('messages');
+        const inputEl = document.getElementById('input');
+        const sendBtn = document.getElementById('sendBtn');
+        const statusEl = document.getElementById('status');
+        const statusDot = document.getElementById('statusDot');
+        const totalCostEl = document.getElementById('totalCost');
+        const quickPrompts = document.querySelectorAll('.quick-prompt');
+
+        let agents = {};
+        let enabledAgents = new Set();
+        let isLoading = false;
+        let totalCost = 0;
+
+        const agentIcons = {
+            researcher: '🔍',
+            writer: '✍️',
+            translator: '🌐',
+            code_reviewer: '💻'
+        };
+
+        async function loadAgents() {
+            try {
+                const res = await fetch('/api/demo7/agents');
+                const data = await res.json();
+                agents = data.agents;
+
+                // 默认启用所有代理
+                Object.keys(agents).forEach(name => enabledAgents.add(name));
+
+                renderAgentList();
+            } catch (e) {
+                console.error('Failed to load agents:', e);
+            }
+        }
+
+        function renderAgentList() {
+            agentListEl.innerHTML = Object.entries(agents).map(([name, agent]) => `
+                <li class="agent-item ${enabledAgents.has(name) ? 'active' : ''}" data-agent="${name}" style="position: relative;">
+                    <div class="agent-toggle"></div>
+                    <div class="agent-header">
+                        <div class="agent-icon ${name}">${agentIcons[name] || '🤖'}</div>
+                        <span class="agent-name ${name}">${name}</span>
+                    </div>
+                    <div class="agent-desc">${agent.description}</div>
+                    <div class="agent-tools">
+                        ${agent.tools.map(t => `<span class="agent-tool">${t.split('__').pop()}</span>`).join('')}
+                    </div>
+                </li>
+            `).join('');
+
+            document.querySelectorAll('.agent-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const name = item.dataset.agent;
+                    if (enabledAgents.has(name)) {
+                        enabledAgents.delete(name);
+                        item.classList.remove('active');
+                    } else {
+                        enabledAgents.add(name);
+                        item.classList.add('active');
+                    }
+                });
+            });
+        }
+
+        quickPrompts.forEach(prompt => {
+            prompt.addEventListener('click', () => {
+                inputEl.value = prompt.dataset.prompt;
+                inputEl.focus();
+            });
+        });
+
+        function addMessage(content, type = 'assistant', agentType = '') {
+            const msgEl = document.createElement('div');
+            msgEl.className = `message ${type} ${agentType}`;
+            
+            if (type === 'user' || type === 'assistant') {
+                msgEl.innerHTML = `<div class="bubble">${content}</div>`;
+            } else {
+                msgEl.innerHTML = content;
+            }
+            
+            messagesEl.appendChild(msgEl);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+            return msgEl;
+        }
+
+        async function sendMessage() {
+            const message = inputEl.value.trim();
+            if (!message || isLoading) return;
+
+            inputEl.value = '';
+            isLoading = true;
+            sendBtn.disabled = true;
+            statusDot.classList.add('loading');
+            statusEl.textContent = '代理协作中...';
+
+            addMessage(message, 'user');
+
+            try {
+                const response = await fetch('/api/demo7/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        message, 
+                        agents: enabledAgents.size > 0 ? Array.from(enabledAgents) : null
+                    })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let currentMsgEl = null;
+                let currentText = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+
+                    for (const line of lines) {
+                        if (!line.startsWith('data: ')) continue;
+                        const data = line.slice(6);
+                        if (data === '[DONE]') continue;
+
+                        try {
+                            const event = JSON.parse(data);
+                            
+                            switch (event.type) {
+                                case 'start':
+                                    addMessage(
+                                        `<span style="font-size: 1.2rem;">🚀</span>
+                                        <div style="flex: 1;">
+                                            <div style="color: var(--accent-violet);">任务开始</div>
+                                            <div style="color: var(--text-secondary); font-size: 0.8rem;">
+                                                启用的代理: ${event.enabled_agents?.join(', ') || '全部'}
+                                            </div>
+                                        </div>`,
+                                        'agent'
+                                    );
+                                    break;
+
+                                case 'text':
+                                    if (!currentMsgEl) {
+                                        currentMsgEl = addMessage('');
+                                    }
+                                    currentText += event.content;
+                                    currentMsgEl.querySelector('.bubble').innerHTML = currentText;
+                                    messagesEl.scrollTop = messagesEl.scrollHeight;
+                                    break;
+                                    
+                                case 'tool_use':
+                                    // 识别是哪个代理在使用工具
+                                    let agentType = '';
+                                    const toolName = event.name;
+                                    for (const [name, agent] of Object.entries(agents)) {
+                                        if (agent.tools.some(t => t.includes(toolName.split('__').pop()))) {
+                                            agentType = name;
+                                            break;
+                                        }
+                                    }
+
+                                    addMessage(
+                                        `<span style="font-size: 1.2rem;">${agentIcons[agentType] || '🔧'}</span>
+                                        <div style="flex: 1;">
+                                            <span style="color: var(--accent-${agentType === 'researcher' ? 'cyan' : agentType === 'writer' ? 'amber' : agentType === 'translator' ? 'emerald' : 'pink'});">${agentType || 'agent'}</span>
+                                            <span style="color: var(--text-secondary);"> → ${event.name.split('__').pop()}</span>
+                                            <div style="color: var(--text-secondary); font-size: 0.8rem; margin-top: 0.25rem;">${JSON.stringify(event.input)}</div>
+                                        </div>`,
+                                        'tool'
+                                    );
+                                    currentMsgEl = null;
+                                    currentText = '';
+                                    break;
+                                    
+                                case 'result':
+                                    if (event.total_cost) {
+                                        totalCost += event.total_cost;
+                                        totalCostEl.textContent = `Cost: $${totalCost.toFixed(4)}`;
+                                    }
+                                    break;
+                                    
+                                case 'error':
+                                    addMessage(`❌ ${event.message}`, 'assistant');
+                                    break;
+                            }
+                        } catch (e) {
+                            console.error('Parse error:', e);
+                        }
+                    }
+                }
+
+            } catch (error) {
+                addMessage(`❌ 请求失败: ${error.message}`, 'assistant');
+            } finally {
+                isLoading = false;
+                sendBtn.disabled = false;
+                statusDot.classList.remove('loading');
+                statusEl.textContent = '就绪';
+            }
+        }
+
+        sendBtn.addEventListener('click', sendMessage);
+        inputEl.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+
+        loadAgents();
+    </script>
+</body>
+</html>

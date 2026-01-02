@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo 6: 结构化输出</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #1e1e2e;
+            --bg-secondary: #181825;
+            --bg-tertiary: #313244;
+            --text-primary: #cdd6f4;
+            --text-secondary: #6c7086;
+            --accent-pink: #f5c2e7;
+            --accent-mauve: #cba6f7;
+            --accent-blue: #89b4fa;
+            --accent-green: #a6e3a1;
+            --accent-yellow: #f9e2af;
+            --accent-peach: #fab387;
+            --accent-red: #f38ba8;
+            --accent-teal: #94e2d5;
+            --border-color: #45475a;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            background-image: 
+                radial-gradient(ellipse at 20% 0%, rgba(203, 166, 247, 0.05) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 100%, rgba(137, 180, 250, 0.05) 0%, transparent 50%);
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 1.5rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+            padding: 1.5rem;
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+        }
+
+        header h1 {
+            font-size: 1.75rem;
+            background: linear-gradient(135deg, var(--accent-pink), var(--accent-mauve), var(--accent-blue));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 300px 1fr 1fr;
+            gap: 1.5rem;
+        }
+
+        .sidebar { display: flex; flex-direction: column; gap: 1rem; }
+
+        .panel {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            padding: 1rem;
+        }
+
+        .panel h3 {
+            font-size: 0.9rem;
+            color: var(--accent-mauve);
+            margin-bottom: 0.75rem;
+        }
+
+        .schema-list { list-style: none; }
+
+        .schema-item {
+            padding: 0.75rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            margin-bottom: 0.5rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 1px solid transparent;
+        }
+
+        .schema-item:hover { border-color: var(--accent-mauve); }
+        .schema-item.active {
+            border-color: var(--accent-pink);
+            background: rgba(245, 194, 231, 0.1);
+        }
+
+        .schema-item .name {
+            font-weight: 600;
+            color: var(--accent-blue);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+        }
+
+        .schema-item .desc {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+
+        .input-section {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .input-panel {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .input-panel h3 {
+            font-size: 0.9rem;
+            color: var(--accent-teal);
+            margin-bottom: 0.75rem;
+        }
+
+        .input-panel textarea {
+            flex: 1;
+            min-height: 200px;
+            padding: 1rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            font-family: inherit;
+            resize: none;
+        }
+
+        .input-panel textarea:focus {
+            outline: none;
+            border-color: var(--accent-teal);
+        }
+
+        .schema-preview {
+            margin-top: 1rem;
+            padding: 1rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            max-height: 250px;
+            overflow-y: auto;
+            color: var(--text-secondary);
+        }
+
+        .schema-preview .key { color: var(--accent-blue); }
+        .schema-preview .type { color: var(--accent-green); }
+        .schema-preview .required { color: var(--accent-pink); }
+
+        .send-btn {
+            margin-top: 1rem;
+            padding: 0.875rem 1.5rem;
+            background: linear-gradient(135deg, var(--accent-pink), var(--accent-mauve));
+            border: none;
+            border-radius: 8px;
+            color: var(--bg-primary);
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .send-btn:hover:not(:disabled) { transform: translateY(-2px); }
+        .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .output-section {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .output-panel {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            padding: 1rem;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .output-panel h3 {
+            font-size: 0.9rem;
+            color: var(--accent-green);
+            margin-bottom: 0.75rem;
+        }
+
+        .output-content {
+            flex: 1;
+            padding: 1rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+
+        .output-content .json-key { color: var(--accent-blue); }
+        .output-content .json-string { color: var(--accent-green); }
+        .output-content .json-number { color: var(--accent-peach); }
+        .output-content .json-boolean { color: var(--accent-mauve); }
+        .output-content .json-null { color: var(--text-secondary); }
+
+        .quick-prompts {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 0.75rem;
+        }
+
+        .quick-prompt {
+            padding: 0.375rem 0.75rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .quick-prompt:hover {
+            border-color: var(--accent-pink);
+            color: var(--text-primary);
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.75rem 1rem;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            font-size: 0.85rem;
+            margin-top: 1rem;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-green);
+            margin-right: 0.5rem;
+            display: inline-block;
+        }
+
+        .status-dot.loading { animation: pulse 1s infinite; background: var(--accent-yellow); }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📋 Demo 6: 结构化输出</h1>
+            <p style="color: var(--text-secondary); margin-top: 0.5rem;">使用 JSON Schema 定义输出格式，获取强类型的结构化数据</p>
+        </header>
+
+        <div class="main-grid">
+            <div class="sidebar">
+                <div class="panel">
+                    <h3>🎯 选择 Schema</h3>
+                    <ul class="schema-list" id="schemaList"></ul>
+                </div>
+            </div>
+
+            <div class="input-section">
+                <div class="input-panel">
+                    <h3>📝 输入内容</h3>
+                    <textarea id="input" placeholder="输入要提取信息的文本..."></textarea>
+                    
+                    <div class="quick-prompts" id="quickPrompts"></div>
+                    
+                    <button class="send-btn" id="sendBtn">提取结构化数据</button>
+                </div>
+
+                <div class="panel">
+                    <h3>📐 当前 Schema</h3>
+                    <div class="schema-preview" id="schemaPreview">选择一个 Schema 查看定义</div>
+                </div>
+            </div>
+
+            <div class="output-section">
+                <div class="output-panel">
+                    <h3>🎁 结构化输出</h3>
+                    <div class="output-content" id="output">等待提取...</div>
+                </div>
+
+                <div class="panel">
+                    <h3>💬 原始响应</h3>
+                    <div class="output-content" id="rawOutput" style="max-height: 200px; font-size: 0.8rem;">-</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="status-bar">
+            <div>
+                <span class="status-dot" id="statusDot"></span>
+                <span id="status">就绪</span>
+            </div>
+            <span style="color: var(--accent-green); font-family: 'JetBrains Mono', monospace;" id="totalCost"></span>
+        </div>
+    </div>
+
+    <script>
+        const schemaListEl = document.getElementById('schemaList');
+        const schemaPreviewEl = document.getElementById('schemaPreview');
+        const inputEl = document.getElementById('input');
+        const outputEl = document.getElementById('output');
+        const rawOutputEl = document.getElementById('rawOutput');
+        const sendBtn = document.getElementById('sendBtn');
+        const statusEl = document.getElementById('status');
+        const statusDot = document.getElementById('statusDot');
+        const totalCostEl = document.getElementById('totalCost');
+        const quickPromptsEl = document.getElementById('quickPrompts');
+
+        let currentSchema = 'person';
+        let schemas = {};
+        let isLoading = false;
+        let totalCost = 0;
+
+        const quickPromptData = {
+            person: [
+                { text: "张三，35岁程序员", prompt: "张三是一名35岁的软件工程师，精通 Python 和 JavaScript，邮箱是 zhangsan@example.com" },
+                { text: "李四设计师", prompt: "李四，28岁，UI设计师，擅长 Figma 和 Sketch，电话 13800138000" }
+            ],
+            product: [
+                { text: "iPhone 15", prompt: "iPhone 15 Pro Max，智能手机，价格 9999 元人民币，特性包括钛金属边框、A17 Pro 芯片、48MP 主摄" },
+                { text: "笔记本电脑", prompt: "MacBook Pro 14寸，笔记本电脑，售价 14999 CNY，M3 Pro 芯片，18GB 内存，评分 4.8" }
+            ],
+            article_summary: [
+                { text: "AI 新闻", prompt: "人工智能正在改变世界。从自动驾驶到医疗诊断，AI 技术正在各个领域发挥重要作用。专家预测，未来十年 AI 将创造数百万个新工作岗位。" },
+                { text: "科技评论", prompt: "最新发布的智能手机让人失望。虽然价格高昂，但创新点寥寥，续航也没有明显提升。消费者对此反应冷淡。" }
+            ],
+            code_review: [
+                { text: "Python 代码", prompt: "def calc(a,b): return a/b\nresult = calc(10, 0)" },
+                { text: "安全问题", prompt: "password = '123456'\nquery = 'SELECT * FROM users WHERE id = ' + user_input" }
+            ],
+            task_extraction: [
+                { text: "会议纪要", prompt: "会议决定：张三下周五前完成 API 设计（高优先级），李四本周内修复登录 bug（高优先级），王五下月初准备演示材料（低优先级）" },
+                { text: "邮件任务", prompt: "请帮我：1. 明天前发送报告给客户 2. 周末整理文档 3. 下周一安排团队会议" }
+            ]
+        };
+
+        async function loadSchemas() {
+            try {
+                const res = await fetch('/api/demo6/schemas');
+                const data = await res.json();
+                schemas = data.schemas;
+                
+                schemaListEl.innerHTML = Object.entries(schemas).map(([name, info]) => `
+                    <li class="schema-item ${name === currentSchema ? 'active' : ''}" data-schema="${name}">
+                        <div class="name">${name}</div>
+                        <div class="desc">${info.description}</div>
+                    </li>
+                `).join('');
+
+                document.querySelectorAll('.schema-item').forEach(item => {
+                    item.addEventListener('click', () => {
+                        document.querySelectorAll('.schema-item').forEach(i => i.classList.remove('active'));
+                        item.classList.add('active');
+                        currentSchema = item.dataset.schema;
+                        updateSchemaPreview();
+                        updateQuickPrompts();
+                    });
+                });
+
+                updateSchemaPreview();
+                updateQuickPrompts();
+            } catch (e) {
+                console.error('Failed to load schemas:', e);
+            }
+        }
+
+        function updateSchemaPreview() {
+            const schema = schemas[currentSchema]?.schema;
+            if (!schema) return;
+
+            schemaPreviewEl.innerHTML = formatSchema(schema);
+        }
+
+        function formatSchema(schema, indent = 0) {
+            const pad = '  '.repeat(indent);
+            let html = '';
+
+            if (schema.type === 'object' && schema.properties) {
+                html += '{\n';
+                const required = schema.required || [];
+                Object.entries(schema.properties).forEach(([key, prop]) => {
+                    const isReq = required.includes(key);
+                    html += `${pad}  <span class="key">"${key}"</span>: `;
+                    html += `<span class="type">${prop.type || 'any'}</span>`;
+                    if (isReq) html += ` <span class="required">*</span>`;
+                    html += '\n';
+                });
+                html += pad + '}';
+            } else {
+                html = JSON.stringify(schema, null, 2);
+            }
+
+            return html;
+        }
+
+        function updateQuickPrompts() {
+            const prompts = quickPromptData[currentSchema] || [];
+            quickPromptsEl.innerHTML = prompts.map(p => 
+                `<span class="quick-prompt" data-prompt="${p.prompt}">${p.text}</span>`
+            ).join('');
+
+            document.querySelectorAll('.quick-prompt').forEach(prompt => {
+                prompt.addEventListener('click', () => {
+                    inputEl.value = prompt.dataset.prompt;
+                });
+            });
+        }
+
+        function formatJson(obj) {
+            return JSON.stringify(obj, null, 2)
+                .replace(/"([^"]+)":/g, '<span class="json-key">"$1"</span>:')
+                .replace(/: "([^"]+)"/g, ': <span class="json-string">"$1"</span>')
+                .replace(/: (\d+\.?\d*)/g, ': <span class="json-number">$1</span>')
+                .replace(/: (true|false)/g, ': <span class="json-boolean">$1</span>')
+                .replace(/: (null)/g, ': <span class="json-null">$1</span>');
+        }
+
+        async function sendMessage() {
+            const message = inputEl.value.trim();
+            if (!message || isLoading) return;
+
+            isLoading = true;
+            sendBtn.disabled = true;
+            statusDot.classList.add('loading');
+            statusEl.textContent = '提取中...';
+            outputEl.textContent = '处理中...';
+            rawOutputEl.textContent = '';
+
+            try {
+                const response = await fetch('/api/demo6/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message, schema_type: currentSchema })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let rawText = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+
+                    for (const line of lines) {
+                        if (!line.startsWith('data: ')) continue;
+                        const data = line.slice(6);
+                        if (data === '[DONE]') continue;
+
+                        try {
+                            const event = JSON.parse(data);
+                            
+                            switch (event.type) {
+                                case 'text':
+                                    rawText += event.content;
+                                    rawOutputEl.textContent = rawText;
+                                    break;
+                                    
+                                case 'result':
+                                    if (event.structured_output) {
+                                        outputEl.innerHTML = formatJson(event.structured_output);
+                                    }
+                                    if (event.total_cost) {
+                                        totalCost += event.total_cost;
+                                        totalCostEl.textContent = `Cost: $${totalCost.toFixed(4)}`;
+                                    }
+                                    break;
+                                    
+                                case 'error':
+                                    outputEl.textContent = `错误: ${event.message}`;
+                                    break;
+                            }
+                        } catch (e) {
+                            console.error('Parse error:', e);
+                        }
+                    }
+                }
+
+            } catch (error) {
+                outputEl.textContent = `请求失败: ${error.message}`;
+            } finally {
+                isLoading = false;
+                sendBtn.disabled = false;
+                statusDot.classList.remove('loading');
+                statusEl.textContent = '就绪';
+            }
+        }
+
+        sendBtn.addEventListener('click', sendMessage);
+        inputEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && e.ctrlKey) sendMessage();
+        });
+
+        loadSchemas();
+    </script>
+</body>
+</html>

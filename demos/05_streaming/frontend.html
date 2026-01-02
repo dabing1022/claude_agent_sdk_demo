@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo 5: 流式消息处理</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0c0c0c;
+            --bg-secondary: #141414;
+            --bg-tertiary: #1e1e1e;
+            --text-primary: #d4d4d4;
+            --text-secondary: #808080;
+            --accent-cyan: #4ec9b0;
+            --accent-blue: #569cd6;
+            --accent-yellow: #dcdcaa;
+            --accent-green: #6a9955;
+            --accent-orange: #ce9178;
+            --accent-purple: #c586c0;
+            --accent-red: #f14c4c;
+            --border-color: #333333;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 1.5rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+            padding: 1.5rem;
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+
+        header h1 {
+            font-size: 1.75rem;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 1.5rem;
+        }
+
+        .chat-section { display: flex; flex-direction: column; gap: 1rem; }
+
+        .controls {
+            display: flex;
+            gap: 1.5rem;
+            align-items: center;
+            padding: 1rem;
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+
+        .toggle-group {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .toggle {
+            position: relative;
+            width: 44px;
+            height: 22px;
+            background: var(--bg-tertiary);
+            border-radius: 11px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .toggle.active { background: var(--accent-cyan); }
+
+        .toggle::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 18px;
+            height: 18px;
+            background: white;
+            border-radius: 50%;
+            transition: transform 0.3s;
+        }
+
+        .toggle.active::after { transform: translateX(22px); }
+
+        .toggle-label { font-size: 0.85rem; color: var(--text-secondary); }
+
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 55vh;
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+        }
+
+        .messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+        }
+
+        .event {
+            margin-bottom: 0.75rem;
+            padding: 0.75rem;
+            border-radius: 8px;
+            animation: fadeIn 0.2s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateX(-5px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .event.user_message {
+            background: rgba(86, 156, 214, 0.1);
+            border-left: 3px solid var(--accent-blue);
+        }
+
+        .event.assistant_start {
+            background: rgba(78, 201, 176, 0.1);
+            border-left: 3px solid var(--accent-cyan);
+        }
+
+        .event.content_block {
+            background: var(--bg-tertiary);
+            margin-left: 1rem;
+        }
+
+        .event.content_block.text { border-left: 3px solid var(--accent-green); }
+        .event.content_block.thinking { border-left: 3px solid var(--accent-purple); }
+        .event.content_block.tool_use { border-left: 3px solid var(--accent-yellow); }
+        .event.content_block.tool_result { border-left: 3px solid var(--accent-orange); }
+
+        .event.system_message {
+            background: rgba(197, 134, 192, 0.1);
+            border-left: 3px solid var(--accent-purple);
+        }
+
+        .event.result_message {
+            background: rgba(220, 220, 170, 0.1);
+            border-left: 3px solid var(--accent-yellow);
+        }
+
+        .event.stream_event {
+            background: rgba(128, 128, 128, 0.1);
+            border-left: 3px solid var(--text-secondary);
+            font-size: 0.75rem;
+        }
+
+        .event.error {
+            background: rgba(241, 76, 76, 0.1);
+            border-left: 3px solid var(--accent-red);
+        }
+
+        .event-type {
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        .event-type.user { color: var(--accent-blue); }
+        .event-type.assistant { color: var(--accent-cyan); }
+        .event-type.system { color: var(--accent-purple); }
+        .event-type.result { color: var(--accent-yellow); }
+        .event-type.stream { color: var(--text-secondary); }
+        .event-type.text { color: var(--accent-green); }
+        .event-type.thinking { color: var(--accent-purple); }
+        .event-type.tool { color: var(--accent-orange); }
+
+        .event-content {
+            color: var(--text-secondary);
+            word-break: break-all;
+        }
+
+        .event-content .highlight {
+            color: var(--text-primary);
+        }
+
+        .input-area {
+            padding: 1rem;
+            background: var(--bg-tertiary);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            gap: 1rem;
+        }
+
+        .input-area input {
+            flex: 1;
+            padding: 0.875rem 1rem;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 0.95rem;
+        }
+
+        .input-area input:focus {
+            outline: none;
+            border-color: var(--accent-cyan);
+        }
+
+        .input-area button {
+            padding: 0.875rem 1.5rem;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .input-area button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .quick-prompts {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+
+        .quick-prompt {
+            padding: 0.5rem 0.875rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .quick-prompt:hover {
+            border-color: var(--accent-cyan);
+            color: var(--text-primary);
+        }
+
+        /* Sidebar */
+        .sidebar { display: flex; flex-direction: column; gap: 1rem; }
+
+        .panel {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            padding: 1rem;
+        }
+
+        .panel h3 {
+            font-size: 0.9rem;
+            color: var(--accent-cyan);
+            margin-bottom: 0.75rem;
+        }
+
+        .type-legend {
+            display: grid;
+            gap: 0.5rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.8rem;
+        }
+
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+        }
+
+        .stat-item {
+            background: var(--bg-tertiary);
+            padding: 0.75rem;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: var(--accent-cyan);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.75rem 1rem;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            font-size: 0.85rem;
+            margin-top: 1rem;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-cyan);
+            margin-right: 0.5rem;
+            display: inline-block;
+        }
+
+        .status-dot.loading { animation: pulse 1s infinite; background: var(--accent-yellow); }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🌊 Demo 5: 流式消息处理</h1>
+            <p style="color: var(--text-secondary); margin-top: 0.5rem;">详细展示各种消息类型和内容块的流式处理</p>
+        </header>
+
+        <div class="main-grid">
+            <div class="chat-section">
+                <div class="controls">
+                    <div class="toggle-group">
+                        <div class="toggle active" id="partialToggle"></div>
+                        <span class="toggle-label">部分消息更新</span>
+                    </div>
+                    <div class="toggle-group">
+                        <div class="toggle" id="thinkingToggle"></div>
+                        <span class="toggle-label">启用思考过程</span>
+                    </div>
+                </div>
+
+                <div class="chat-container">
+                    <div class="messages" id="messages"></div>
+                    <div class="input-area">
+                        <input type="text" id="input" placeholder="发送消息观察流式事件..." autofocus>
+                        <button id="sendBtn">发送</button>
+                    </div>
+                </div>
+
+                <div class="quick-prompts">
+                    <span class="quick-prompt" data-prompt="北京今天天气怎么样?">🌤 查询天气</span>
+                    <span class="quick-prompt" data-prompt="搜索 Python 教程">🔍 搜索信息</span>
+                    <span class="quick-prompt" data-prompt="先查北京天气，再搜索相关旅游信息">🔗 组合操作</span>
+                    <span class="quick-prompt" data-prompt="详细解释什么是人工智能">📝 长文本回答</span>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="panel">
+                    <h3>📊 实时统计</h3>
+                    <div class="stats-grid">
+                        <div class="stat-item">
+                            <div class="stat-value" id="msgCount">0</div>
+                            <div class="stat-label">消息数</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" id="eventCount">0</div>
+                            <div class="stat-label">事件数</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" id="inputTokens">0</div>
+                            <div class="stat-label">输入 Tokens</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" id="outputTokens">0</div>
+                            <div class="stat-label">输出 Tokens</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <h3>🏷 消息类型</h3>
+                    <div class="type-legend">
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: var(--accent-blue);"></div>
+                            <span>UserMessage - 用户消息</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: var(--accent-cyan);"></div>
+                            <span>AssistantMessage - 助手消息</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: var(--accent-purple);"></div>
+                            <span>SystemMessage - 系统消息</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: var(--accent-yellow);"></div>
+                            <span>ResultMessage - 结果消息</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <h3>📦 内容块类型</h3>
+                    <div class="type-legend">
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: var(--accent-green);"></div>
+                            <span>TextBlock - 文本内容</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: var(--accent-purple);"></div>
+                            <span>ThinkingBlock - 思考过程</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: var(--accent-yellow);"></div>
+                            <span>ToolUseBlock - 工具调用</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: var(--accent-orange);"></div>
+                            <span>ToolResultBlock - 工具结果</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="status-bar">
+            <div>
+                <span class="status-dot" id="statusDot"></span>
+                <span id="status">就绪</span>
+            </div>
+            <span style="color: var(--accent-cyan); font-family: 'JetBrains Mono', monospace;" id="totalCost"></span>
+        </div>
+    </div>
+
+    <script>
+        const messagesEl = document.getElementById('messages');
+        const inputEl = document.getElementById('input');
+        const sendBtn = document.getElementById('sendBtn');
+        const statusEl = document.getElementById('status');
+        const statusDot = document.getElementById('statusDot');
+        const totalCostEl = document.getElementById('totalCost');
+        const partialToggle = document.getElementById('partialToggle');
+        const thinkingToggle = document.getElementById('thinkingToggle');
+        const quickPrompts = document.querySelectorAll('.quick-prompt');
+
+        const msgCountEl = document.getElementById('msgCount');
+        const eventCountEl = document.getElementById('eventCount');
+        const inputTokensEl = document.getElementById('inputTokens');
+        const outputTokensEl = document.getElementById('outputTokens');
+
+        let includePartial = true;
+        let enableThinking = false;
+        let isLoading = false;
+        let eventCount = 0;
+        let msgCount = 0;
+        let totalCost = 0;
+
+        partialToggle.addEventListener('click', () => {
+            includePartial = !includePartial;
+            partialToggle.classList.toggle('active', includePartial);
+        });
+
+        thinkingToggle.addEventListener('click', () => {
+            enableThinking = !enableThinking;
+            thinkingToggle.classList.toggle('active', enableThinking);
+        });
+
+        quickPrompts.forEach(prompt => {
+            prompt.addEventListener('click', () => {
+                inputEl.value = prompt.dataset.prompt;
+                inputEl.focus();
+            });
+        });
+
+        function addEvent(type, content, subclass = '') {
+            eventCount++;
+            eventCountEl.textContent = eventCount;
+
+            const eventEl = document.createElement('div');
+            eventEl.className = `event ${type} ${subclass}`;
+            eventEl.innerHTML = content;
+            messagesEl.appendChild(eventEl);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+
+        async function sendMessage() {
+            const message = inputEl.value.trim();
+            if (!message || isLoading) return;
+
+            inputEl.value = '';
+            isLoading = true;
+            sendBtn.disabled = true;
+            statusDot.classList.add('loading');
+            statusEl.textContent = '流式处理中...';
+
+            // 清空统计
+            eventCount = 0;
+            msgCount = 0;
+            eventCountEl.textContent = '0';
+            msgCountEl.textContent = '0';
+
+            try {
+                const response = await fetch('/api/demo5/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        message, 
+                        include_partial: includePartial,
+                        enable_thinking: enableThinking
+                    })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+
+                    for (const line of lines) {
+                        if (!line.startsWith('data: ')) continue;
+                        const data = line.slice(6);
+                        if (data === '[DONE]') continue;
+
+                        try {
+                            const event = JSON.parse(data);
+                            
+                            switch (event.type) {
+                                case 'stream_start':
+                                    addEvent('system_message', `
+                                        <div class="event-type system">StreamStart</div>
+                                        <div class="event-content">
+                                            部分更新: <span class="highlight">${event.include_partial}</span>, 
+                                            思考模式: <span class="highlight">${event.enable_thinking}</span>
+                                        </div>
+                                    `);
+                                    break;
+
+                                case 'user_message':
+                                    msgCount++;
+                                    msgCountEl.textContent = msgCount;
+                                    addEvent('user_message', `
+                                        <div class="event-type user">UserMessage #${event.message_index}</div>
+                                        <div class="event-content">
+                                            ${event.uuid ? `UUID: <span class="highlight">${event.uuid}</span><br>` : ''}
+                                            内容: <span class="highlight">${event.content}</span>
+                                        </div>
+                                    `);
+                                    break;
+
+                                case 'assistant_start':
+                                    msgCount++;
+                                    msgCountEl.textContent = msgCount;
+                                    addEvent('assistant_start', `
+                                        <div class="event-type assistant">AssistantMessage #${event.message_index}</div>
+                                        <div class="event-content">
+                                            模型: <span class="highlight">${event.model || 'unknown'}</span>
+                                            ${event.has_error ? `<br>错误: <span style="color: var(--accent-red);">${event.error}</span>` : ''}
+                                        </div>
+                                    `);
+                                    break;
+
+                                case 'content_block':
+                                    const blockType = event.block_type;
+                                    let blockContent = '';
+                                    
+                                    if (blockType === 'text') {
+                                        blockContent = `文本: <span class="highlight">${event.text}</span>`;
+                                    } else if (blockType === 'thinking') {
+                                        blockContent = `思考: <span class="highlight">${event.thinking}</span>`;
+                                    } else if (blockType === 'tool_use') {
+                                        blockContent = `工具: <span class="highlight">${event.tool_name}</span><br>
+                                            ID: ${event.tool_id}<br>
+                                            输入: ${JSON.stringify(event.tool_input)}`;
+                                    } else if (blockType === 'tool_result') {
+                                        blockContent = `工具ID: ${event.tool_use_id}<br>
+                                            结果: <span class="highlight">${event.content}</span>`;
+                                    }
+
+                                    addEvent('content_block', `
+                                        <div class="event-type ${blockType}">${blockType.charAt(0).toUpperCase() + blockType.slice(1)}Block [${event.block_index}]</div>
+                                        <div class="event-content">${blockContent}</div>
+                                    `, blockType);
+                                    break;
+
+                                case 'system_message':
+                                    msgCount++;
+                                    msgCountEl.textContent = msgCount;
+                                    addEvent('system_message', `
+                                        <div class="event-type system">SystemMessage #${event.message_index}</div>
+                                        <div class="event-content">
+                                            子类型: <span class="highlight">${event.subtype}</span><br>
+                                            数据: ${JSON.stringify(event.data)}
+                                        </div>
+                                    `);
+                                    break;
+
+                                case 'result_message':
+                                    addEvent('result_message', `
+                                        <div class="event-type result">ResultMessage #${event.message_index}</div>
+                                        <div class="event-content">
+                                            花费: <span class="highlight">$${event.total_cost_usd?.toFixed(4) || '0'}</span><br>
+                                            使用量: ${JSON.stringify(event.usage || {})}
+                                        </div>
+                                    `);
+                                    if (event.usage) {
+                                        inputTokensEl.textContent = event.usage.input_tokens || 0;
+                                        outputTokensEl.textContent = event.usage.output_tokens || 0;
+                                    }
+                                    if (event.total_cost_usd) {
+                                        totalCost += event.total_cost_usd;
+                                        totalCostEl.textContent = `Total: $${totalCost.toFixed(4)}`;
+                                    }
+                                    break;
+
+                                case 'stream_event':
+                                    addEvent('stream_event', `
+                                        <div class="event-type stream">StreamEvent</div>
+                                        <div class="event-content">事件: ${event.event}</div>
+                                    `);
+                                    break;
+
+                                case 'stream_end':
+                                    addEvent('system_message', `
+                                        <div class="event-type system">StreamEnd</div>
+                                        <div class="event-content">
+                                            总消息数: <span class="highlight">${event.total_messages}</span><br>
+                                            总输入 Tokens: <span class="highlight">${event.total_input_tokens}</span><br>
+                                            总输出 Tokens: <span class="highlight">${event.total_output_tokens}</span>
+                                        </div>
+                                    `);
+                                    break;
+
+                                case 'error':
+                                    addEvent('error', `
+                                        <div class="event-type" style="color: var(--accent-red);">Error</div>
+                                        <div class="event-content">${event.message}</div>
+                                    `);
+                                    break;
+                            }
+                        } catch (e) {
+                            console.error('Parse error:', e);
+                        }
+                    }
+                }
+
+            } catch (error) {
+                addEvent('error', `
+                    <div class="event-type" style="color: var(--accent-red);">NetworkError</div>
+                    <div class="event-content">${error.message}</div>
+                `);
+            } finally {
+                isLoading = false;
+                sendBtn.disabled = false;
+                statusDot.classList.remove('loading');
+                statusEl.textContent = '就绪';
+            }
+        }
+
+        sendBtn.addEventListener('click', sendMessage);
+        inputEl.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+    </script>
+</body>
+</html>

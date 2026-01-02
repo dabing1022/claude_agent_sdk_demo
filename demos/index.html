@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Claude Agent SDK Demos</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #09090b;
+            --bg-secondary: #0f0f12;
+            --bg-tertiary: #18181b;
+            --text-primary: #fafafa;
+            --text-secondary: #a1a1aa;
+            --border-color: #27272a;
+            --accent-gradient: linear-gradient(135deg, #58a6ff, #a371f7, #f778ba);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 背景效果 */
+        .bg-gradient {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: 
+                radial-gradient(ellipse at 20% 0%, rgba(88, 166, 255, 0.12) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 20%, rgba(163, 113, 247, 0.12) 0%, transparent 50%),
+                radial-gradient(ellipse at 40% 80%, rgba(247, 120, 186, 0.08) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 3rem 2rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            margin-bottom: 4rem;
+        }
+
+        .logo {
+            font-size: 4rem;
+            margin-bottom: 1rem;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        h1 {
+            font-size: 3rem;
+            font-weight: 700;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 1rem;
+            letter-spacing: -0.02em;
+        }
+
+        .subtitle {
+            font-size: 1.25rem;
+            color: var(--text-secondary);
+            max-width: 600px;
+            margin: 0 auto;
+            line-height: 1.6;
+        }
+
+        /* SDK 能力概览 */
+        .capabilities {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.75rem;
+            margin-top: 2rem;
+        }
+
+        .capability-tag {
+            padding: 0.5rem 1rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+            transition: all 0.3s;
+        }
+
+        .capability-tag:hover {
+            border-color: #58a6ff;
+            color: var(--text-primary);
+            transform: translateY(-2px);
+        }
+
+        /* Demo 卡片网格 */
+        .demos-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 1.5rem;
+            margin-top: 3rem;
+        }
+
+        .demo-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.75rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .demo-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--card-color);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .demo-card:hover {
+            transform: translateY(-4px);
+            border-color: var(--card-color);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .demo-card:hover::before {
+            opacity: 1;
+        }
+
+        .demo-header {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .demo-icon {
+            font-size: 2.5rem;
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-tertiary);
+            border-radius: 12px;
+        }
+
+        .demo-title {
+            flex: 1;
+        }
+
+        .demo-title h3 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        .demo-title .demo-id {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .demo-description {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            line-height: 1.5;
+            margin-bottom: 1.25rem;
+        }
+
+        .demo-features {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .demo-feature {
+            padding: 0.25rem 0.625rem;
+            background: var(--bg-tertiary);
+            border-radius: 6px;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .demo-arrow {
+            position: absolute;
+            right: 1.5rem;
+            bottom: 1.5rem;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-tertiary);
+            border-radius: 50%;
+            color: var(--text-secondary);
+            transition: all 0.3s;
+        }
+
+        .demo-card:hover .demo-arrow {
+            background: var(--card-color);
+            color: white;
+            transform: translateX(4px);
+        }
+
+        /* Footer */
+        footer {
+            text-align: center;
+            margin-top: 4rem;
+            padding-top: 2rem;
+            border-top: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        footer a {
+            color: #58a6ff;
+            text-decoration: none;
+        }
+
+        footer a:hover {
+            text-decoration: underline;
+        }
+
+        .tech-stack {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            margin-top: 1rem;
+        }
+
+        .tech-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+        }
+
+        /* 响应式 */
+        @media (max-width: 768px) {
+            h1 { font-size: 2rem; }
+            .subtitle { font-size: 1rem; }
+            .demos-grid { grid-template-columns: 1fr; }
+            .container { padding: 2rem 1rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-gradient"></div>
+    
+    <div class="container">
+        <header>
+            <div class="logo">🤖</div>
+            <h1>Claude Agent SDK Demos</h1>
+            <p class="subtitle">
+                探索 Claude Agent SDK 的强大能力 - 从基础查询到多代理协作，
+                全面展示 AI Agent 开发的各种可能性
+            </p>
+            
+            <div class="capabilities">
+                <span class="capability-tag">query()</span>
+                <span class="capability-tag">ClaudeSDKClient</span>
+                <span class="capability-tag">@tool</span>
+                <span class="capability-tag">MCP Server</span>
+                <span class="capability-tag">Hooks</span>
+                <span class="capability-tag">can_use_tool</span>
+                <span class="capability-tag">Streaming</span>
+                <span class="capability-tag">Structured Output</span>
+                <span class="capability-tag">Sub-agents</span>
+            </div>
+        </header>
+
+        <div class="demos-grid" id="demosGrid">
+            <!-- 动态加载 -->
+        </div>
+
+        <footer>
+            <p>基于 <a href="https://docs.anthropic.com/en/docs/agents/claude-agent-sdk" target="_blank">Claude Agent SDK</a> 构建</p>
+            <div class="tech-stack">
+                <span class="tech-item">⚡ FastAPI</span>
+                <span class="tech-item">🐍 Python</span>
+                <span class="tech-item">🌊 SSE Streaming</span>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        const demosGrid = document.getElementById('demosGrid');
+
+        const demoFeatures = {
+            1: ['query()', 'ClaudeSDKClient', '多轮对话', '消息类型'],
+            2: ['@tool 装饰器', 'MCP Server', 'allowed_tools', '有状态工具'],
+            3: ['PreToolUse', 'PostToolUse', 'HookMatcher', '安全策略'],
+            4: ['can_use_tool', 'PermissionResult', '动态权限', '输入修改'],
+            5: ['TextBlock', 'ThinkingBlock', 'ToolUseBlock', 'StreamEvent'],
+            6: ['JSON Schema', '强类型输出', '数据提取', '结构验证'],
+            7: ['agents 配置', '任务委派', '多代理协作', '专门化代理'],
+        };
+
+        async function loadDemos() {
+            try {
+                const res = await fetch('/api/demos');
+                const data = await res.json();
+                
+                demosGrid.innerHTML = data.demos.map(demo => `
+                    <div class="demo-card" onclick="window.location.href='${demo.path}'" style="--card-color: ${demo.color}">
+                        <div class="demo-header">
+                            <div class="demo-icon">${demo.icon}</div>
+                            <div class="demo-title">
+                                <h3>${demo.name}</h3>
+                                <span class="demo-id">Demo ${demo.id}</span>
+                            </div>
+                        </div>
+                        <p class="demo-description">${demo.description}</p>
+                        <div class="demo-features">
+                            ${(demoFeatures[demo.id] || []).map(f => `<span class="demo-feature">${f}</span>`).join('')}
+                        </div>
+                        <div class="demo-arrow">→</div>
+                    </div>
+                `).join('');
+            } catch (e) {
+                console.error('Failed to load demos:', e);
+                demosGrid.innerHTML = '<p style="color: var(--text-secondary); text-align: center; grid-column: 1/-1;">加载失败，请刷新页面重试</p>';
+            }
+        }
+
+        loadDemos();
+    </script>
+</body>
+</html>

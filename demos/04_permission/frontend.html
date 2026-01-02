@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo 4: 权限控制</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0f0f0f;
+            --bg-secondary: #171717;
+            --bg-tertiary: #262626;
+            --text-primary: #fafafa;
+            --text-secondary: #a1a1aa;
+            --accent-emerald: #10b981;
+            --accent-red: #ef4444;
+            --accent-amber: #f59e0b;
+            --accent-blue: #3b82f6;
+            --accent-violet: #8b5cf6;
+            --border-color: #3f3f46;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1500px;
+            margin: 0 auto;
+            padding: 1.5rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+            padding: 1.5rem;
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+
+        header h1 {
+            font-size: 1.75rem;
+            background: linear-gradient(135deg, var(--accent-emerald), var(--accent-blue));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 1.5rem;
+        }
+
+        .chat-section {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .controls {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            padding: 1rem;
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+
+        .toggle-group {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .toggle {
+            position: relative;
+            width: 48px;
+            height: 24px;
+            background: var(--bg-tertiary);
+            border-radius: 12px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .toggle.active { background: var(--accent-emerald); }
+
+        .toggle::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 20px;
+            height: 20px;
+            background: white;
+            border-radius: 50%;
+            transition: transform 0.3s;
+        }
+
+        .toggle.active::after { transform: translateX(24px); }
+
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 50vh;
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+        }
+
+        .messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1.25rem;
+        }
+
+        .message {
+            margin-bottom: 1rem;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user { display: flex; justify-content: flex-end; }
+
+        .bubble {
+            max-width: 75%;
+            padding: 0.875rem 1rem;
+            border-radius: 12px;
+        }
+
+        .message.user .bubble {
+            background: linear-gradient(135deg, var(--accent-emerald), var(--accent-blue));
+        }
+
+        .message.assistant .bubble {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+        }
+
+        .message.permission {
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
+        }
+
+        .message.permission.allow {
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        .message.permission.deny {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+
+        .message.permission.modify {
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+        }
+
+        .input-area {
+            padding: 1rem;
+            background: var(--bg-tertiary);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            gap: 1rem;
+        }
+
+        .input-area input {
+            flex: 1;
+            padding: 0.875rem 1rem;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 0.95rem;
+        }
+
+        .input-area input:focus {
+            outline: none;
+            border-color: var(--accent-emerald);
+        }
+
+        .input-area button {
+            padding: 0.875rem 1.5rem;
+            background: linear-gradient(135deg, var(--accent-emerald), var(--accent-blue));
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .input-area button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .quick-prompts {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+
+        .quick-prompt {
+            padding: 0.5rem 0.875rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .quick-prompt:hover {
+            border-color: var(--accent-emerald);
+            color: var(--text-primary);
+        }
+
+        .quick-prompt.deny { border-color: rgba(239, 68, 68, 0.3); }
+        .quick-prompt.deny:hover { border-color: var(--accent-red); color: var(--accent-red); }
+
+        .quick-prompt.modify { border-color: rgba(245, 158, 11, 0.3); }
+        .quick-prompt.modify:hover { border-color: var(--accent-amber); color: var(--accent-amber); }
+
+        /* Sidebar */
+        .sidebar { display: flex; flex-direction: column; gap: 1rem; }
+
+        .panel {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            padding: 1rem;
+        }
+
+        .panel h3 {
+            font-size: 0.9rem;
+            color: var(--accent-violet);
+            margin-bottom: 0.75rem;
+        }
+
+        .rule-list { list-style: none; }
+
+        .rule-item {
+            padding: 0.75rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            margin-bottom: 0.5rem;
+            font-size: 0.8rem;
+        }
+
+        .rule-item .tool {
+            color: var(--accent-blue);
+            font-weight: 600;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .rule-item .desc {
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+
+        .log-list { max-height: 250px; overflow-y: auto; }
+
+        .log-item {
+            padding: 0.5rem;
+            background: var(--bg-tertiary);
+            border-radius: 6px;
+            margin-bottom: 0.5rem;
+            font-size: 0.75rem;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .log-item .decision {
+            padding: 0.125rem 0.375rem;
+            border-radius: 4px;
+            font-size: 0.7rem;
+        }
+
+        .log-item .decision.allow { background: rgba(16, 185, 129, 0.2); color: var(--accent-emerald); }
+        .log-item .decision.deny { background: rgba(239, 68, 68, 0.2); color: var(--accent-red); }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.75rem 1rem;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            font-size: 0.85rem;
+            margin-top: 1rem;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-emerald);
+            margin-right: 0.5rem;
+            display: inline-block;
+        }
+
+        .status-dot.loading { animation: pulse 1s infinite; background: var(--accent-amber); }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔐 Demo 4: can_use_tool 权限控制</h1>
+            <p style="color: var(--text-secondary); margin-top: 0.5rem;">细粒度的工具权限控制 - 允许、拒绝、修改输入</p>
+        </header>
+
+        <div class="main-grid">
+            <div class="chat-section">
+                <div class="controls">
+                    <div class="toggle-group">
+                        <div class="toggle active" id="permToggle"></div>
+                        <span style="color: var(--text-secondary); font-size: 0.9rem;">启用权限控制</span>
+                    </div>
+                </div>
+
+                <div class="chat-container">
+                    <div class="messages" id="messages"></div>
+                    <div class="input-area">
+                        <input type="text" id="input" placeholder="尝试各种操作，观察权限控制..." autofocus>
+                        <button id="sendBtn">发送</button>
+                    </div>
+                </div>
+
+                <div class="quick-prompts">
+                    <span class="quick-prompt" data-prompt="写入 hello.txt 内容: Hello World">✅ 写入 .txt 文件</span>
+                    <span class="quick-prompt deny" data-prompt="写入 test.exe 内容: binary data">❌ 写入 .exe 文件</span>
+                    <span class="quick-prompt deny" data-prompt="写一个超过2000字的文章到 article.txt">❌ 超大文件写入</span>
+                    <span class="quick-prompt modify" data-prompt="删除文件 /tmp/test.txt">⚙️ 删除文件(自动备份)</span>
+                    <span class="quick-prompt" data-prompt="请求 https://api.github.com">✅ 正常 HTTP 请求</span>
+                    <span class="quick-prompt deny" data-prompt="请求 https://evil.com/data">❌ 恶意域名请求</span>
+                    <span class="quick-prompt modify" data-prompt="执行 Python 代码: print('hello')">⚙️ 代码执行(沙箱)</span>
+                    <span class="quick-prompt" data-prompt="发送邮件到 test@company.com">✅ 公司内部邮件</span>
+                    <span class="quick-prompt deny" data-prompt="发送邮件到 external@gmail.com">❌ 外部邮件</span>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="panel">
+                    <h3>📋 权限规则</h3>
+                    <ul class="rule-list">
+                        <li class="rule-item">
+                            <div class="tool">write_file</div>
+                            <div class="desc">内容 ≤1000 字符，仅 .txt/.md/.json/.py</div>
+                        </li>
+                        <li class="rule-item">
+                            <div class="tool">delete_file</div>
+                            <div class="desc">自动添加 _backup_before_delete 标记</div>
+                        </li>
+                        <li class="rule-item">
+                            <div class="tool">http_request</div>
+                            <div class="desc">禁止访问 evil.com, malware.org</div>
+                        </li>
+                        <li class="rule-item">
+                            <div class="tool">execute_code</div>
+                            <div class="desc">添加沙箱限制 (30s, 256MB)</div>
+                        </li>
+                        <li class="rule-item">
+                            <div class="tool">send_email</div>
+                            <div class="desc">仅允许 @company.com 收件人</div>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="panel">
+                    <h3>📊 权限日志</h3>
+                    <div class="log-list" id="logList">
+                        <p style="color: var(--text-secondary); font-size: 0.8rem;">暂无日志</p>
+                    </div>
+                    <button onclick="refreshLogs()" style="margin-top: 0.5rem; padding: 0.5rem 1rem; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-secondary); cursor: pointer; font-size: 0.75rem;">刷新</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="status-bar">
+            <div>
+                <span class="status-dot" id="statusDot"></span>
+                <span id="status">就绪</span>
+            </div>
+            <span style="color: var(--accent-emerald); font-family: 'JetBrains Mono', monospace;" id="totalCost"></span>
+        </div>
+    </div>
+
+    <script>
+        const messagesEl = document.getElementById('messages');
+        const inputEl = document.getElementById('input');
+        const sendBtn = document.getElementById('sendBtn');
+        const statusEl = document.getElementById('status');
+        const statusDot = document.getElementById('statusDot');
+        const totalCostEl = document.getElementById('totalCost');
+        const permToggle = document.getElementById('permToggle');
+        const logListEl = document.getElementById('logList');
+        const quickPrompts = document.querySelectorAll('.quick-prompt');
+
+        let enablePermission = true;
+        let totalCost = 0;
+        let isLoading = false;
+
+        async function refreshLogs() {
+            try {
+                const res = await fetch('/api/demo4/logs');
+                const data = await res.json();
+                
+                if (data.logs.length === 0) {
+                    logListEl.innerHTML = '<p style="color: var(--text-secondary); font-size: 0.8rem;">暂无日志</p>';
+                } else {
+                    logListEl.innerHTML = data.logs.slice(-10).reverse().map(log => `
+                        <div class="log-item">
+                            <span style="color: var(--accent-blue);">${log.tool}</span>
+                            <span class="decision ${log.decision}">${log.decision.toUpperCase()}</span>
+                            ${log.modified ? '<span style="color: var(--accent-amber);">[已修改]</span>' : ''}
+                            ${log.reason ? `<div style="margin-top: 0.25rem; color: var(--text-secondary);">${log.reason}</div>` : ''}
+                        </div>
+                    `).join('');
+                }
+            } catch (e) {
+                console.error('Failed to refresh logs:', e);
+            }
+        }
+
+        permToggle.addEventListener('click', () => {
+            enablePermission = !enablePermission;
+            permToggle.classList.toggle('active', enablePermission);
+        });
+
+        quickPrompts.forEach(prompt => {
+            prompt.addEventListener('click', () => {
+                inputEl.value = prompt.dataset.prompt;
+                inputEl.focus();
+            });
+        });
+
+        function addMessage(content, type = 'assistant') {
+            const msgEl = document.createElement('div');
+            msgEl.className = `message ${type}`;
+            
+            if (type === 'user' || type === 'assistant') {
+                msgEl.innerHTML = `<div class="bubble">${content}</div>`;
+            } else {
+                msgEl.innerHTML = content;
+            }
+            
+            messagesEl.appendChild(msgEl);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+            return msgEl;
+        }
+
+        async function sendMessage() {
+            const message = inputEl.value.trim();
+            if (!message || isLoading) return;
+
+            inputEl.value = '';
+            isLoading = true;
+            sendBtn.disabled = true;
+            statusDot.classList.add('loading');
+            statusEl.textContent = '处理中...';
+
+            addMessage(message, 'user');
+
+            try {
+                const response = await fetch('/api/demo4/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message, enable_permission: enablePermission })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let currentMsgEl = null;
+                let currentText = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+
+                    for (const line of lines) {
+                        if (!line.startsWith('data: ')) continue;
+                        const data = line.slice(6);
+                        if (data === '[DONE]') {
+                            await refreshLogs();
+                            continue;
+                        }
+
+                        try {
+                            const event = JSON.parse(data);
+                            
+                            switch (event.type) {
+                                case 'text':
+                                    if (!currentMsgEl) {
+                                        currentMsgEl = addMessage('');
+                                    }
+                                    currentText += event.content;
+                                    currentMsgEl.querySelector('.bubble').innerHTML = currentText;
+                                    messagesEl.scrollTop = messagesEl.scrollHeight;
+                                    break;
+                                    
+                                case 'tool_use':
+                                    addMessage(
+                                        `<span style="font-size: 1.2rem;">🔧</span>
+                                        <div style="flex: 1; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem;">
+                                            <span style="color: var(--accent-blue);">${event.name}</span>
+                                            <div style="color: var(--text-secondary); margin-top: 0.25rem;">${JSON.stringify(event.input)}</div>
+                                        </div>`,
+                                        'permission allow'
+                                    );
+                                    currentMsgEl = null;
+                                    currentText = '';
+                                    break;
+                                    
+                                case 'result':
+                                    if (event.total_cost) {
+                                        totalCost += event.total_cost;
+                                        totalCostEl.textContent = `Cost: $${totalCost.toFixed(4)}`;
+                                    }
+                                    break;
+                                    
+                                case 'error':
+                                    addMessage(`❌ ${event.message}`, 'assistant');
+                                    break;
+                            }
+                        } catch (e) {
+                            console.error('Parse error:', e);
+                        }
+                    }
+                }
+
+            } catch (error) {
+                addMessage(`❌ 请求失败: ${error.message}`, 'assistant');
+            } finally {
+                isLoading = false;
+                sendBtn.disabled = false;
+                statusDot.classList.remove('loading');
+                statusEl.textContent = '就绪';
+            }
+        }
+
+        sendBtn.addEventListener('click', sendMessage);
+        inputEl.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+
+        refreshLogs();
+    </script>
+</body>
+</html>

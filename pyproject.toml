@@ -1,9 +1,9 @@
 [project]
-name = "claude-agent-context7-demo"
-version = "0.1.0"
-description = "Claude API demo with calculator tools"
+name = "claude-agent-sdk-demos"
+version = "1.0.0"
+description = "Claude Agent SDK 能力演示 - 包含 7 个完整的前后端 Demo"
 readme = "README.md"
-requires-python = "==3.12.11"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Demo" }]
 dependencies = [
@@ -12,4 +12,6 @@ dependencies = [
   "fastapi",
   "uvicorn[standard]",
   "httpx[socks]",
+  "claude-agent-sdk",
+  "aiohttp",
 ]
