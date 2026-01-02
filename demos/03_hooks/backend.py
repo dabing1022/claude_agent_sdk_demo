@@ -247,8 +247,13 @@ async def stream_with_hooks(prompt: str, enable_hooks: bool) -> AsyncGenerator[s
                     usage=message.usage
                 )
 
-    except Exception as e:
-        yield sse_event("error", message=str(e))
+    except BaseException as e:
+        # 处理 ExceptionGroup（Python 3.11+ TaskGroup 异常）
+        error_msg = str(e)
+        if hasattr(e, 'exceptions'):
+            sub_errors = [str(sub_e) for sub_e in e.exceptions]
+            error_msg = "; ".join(sub_errors)
+        yield sse_event("error", message=error_msg)
 
     yield "data: [DONE]\n\n"
 

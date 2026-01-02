@@ -8,6 +8,7 @@ Demo 7: 子代理 (Sub-agents)
 """
 
 import json
+import os
 from typing import Any, AsyncGenerator
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
@@ -17,6 +18,7 @@ from dotenv import load_dotenv
 from claude_agent_sdk import (
     query,
     ClaudeAgentOptions,
+    AgentDefinition,
     tool,
     create_sdk_mcp_server,
     AssistantMessage,
@@ -71,55 +73,55 @@ tools_server = create_sdk_mcp_server(
 
 # ===== 子代理定义 =====
 
-AGENTS = {
-    "researcher": {
-        "description": "研究员代理 - 负责搜索和收集信息",
-        "prompt": """你是一个专业的研究员。你的职责是：
+AGENTS: dict[str, AgentDefinition] = {
+    "researcher": AgentDefinition(
+        description="研究员代理 - 负责搜索和收集信息",
+        prompt="""你是一个专业的研究员。你的职责是：
 1. 搜索和收集相关信息
 2. 整理和验证数据
 3. 提供准确的研究结果
 
 使用 search_web 工具进行搜索，使用 analyze_data 进行数据分析。
 保持客观和准确，引用来源。""",
-        "tools": ["mcp__tools__search_web", "mcp__tools__analyze_data"],
-        "model": "sonnet"
-    },
-    "writer": {
-        "description": "写作代理 - 负责生成报告和文档",
-        "prompt": """你是一个专业的技术写作者。你的职责是：
+        tools=["mcp__tools__search_web", "mcp__tools__analyze_data"],
+        model="sonnet"
+    ),
+    "writer": AgentDefinition(
+        description="写作代理 - 负责生成报告和文档",
+        prompt="""你是一个专业的技术写作者。你的职责是：
 1. 根据提供的信息撰写清晰的文档
 2. 生成结构化的报告
 3. 确保内容准确且易于理解
 
 使用 generate_report 工具生成报告。
 保持专业、清晰的写作风格。""",
-        "tools": ["mcp__tools__generate_report"],
-        "model": "sonnet"
-    },
-    "translator": {
-        "description": "翻译代理 - 负责多语言翻译",
-        "prompt": """你是一个专业的翻译专家。你的职责是：
+        tools=["mcp__tools__generate_report"],
+        model="sonnet"
+    ),
+    "translator": AgentDefinition(
+        description="翻译代理 - 负责多语言翻译",
+        prompt="""你是一个专业的翻译专家。你的职责是：
 1. 准确翻译文本到目标语言
 2. 保持原文的语气和风格
 3. 处理专业术语和习语
 
 使用 translate_text 工具进行翻译。
 确保翻译准确且自然。""",
-        "tools": ["mcp__tools__translate_text"],
-        "model": "sonnet"
-    },
-    "code_reviewer": {
-        "description": "代码审查代理 - 负责代码质量审查",
-        "prompt": """你是一个资深的代码审查专家。你的职责是：
+        tools=["mcp__tools__translate_text"],
+        model="sonnet"
+    ),
+    "code_reviewer": AgentDefinition(
+        description="代码审查代理 - 负责代码质量审查",
+        prompt="""你是一个资深的代码审查专家。你的职责是：
 1. 审查代码质量和风格
 2. 发现潜在的 bug 和安全问题
 3. 提供改进建议
 
 使用 review_code 和 optimize_code 工具。
 提供具体、可操作的反馈。""",
-        "tools": ["mcp__tools__review_code", "mcp__tools__optimize_code"],
-        "model": "sonnet"
-    }
+        tools=["mcp__tools__review_code", "mcp__tools__optimize_code"],
+        model="sonnet"
+    )
 }
 
 
@@ -138,8 +140,21 @@ async def stream_with_agents(
 ) -> AsyncGenerator[str, None]:
     """带子代理的流式查询"""
     
+    # 构建 env 字典
+    env_vars = {}
+    for key in ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_MODEL"]:
+        value = os.getenv(key)
+        if value:
+            env_vars[key] = value
+    
+    # stderr 回调函数
+    stderr_logs = []
+    def stderr_callback(msg: str):
+        stderr_logs.append(msg)
+        print(f"[CLI STDERR] {msg}")
+    
     # 过滤启用的代理
-    agents_config = {}
+    agents_config: dict[str, AgentDefinition] = {}
     if enabled_agents:
         agents_config = {k: v for k, v in AGENTS.items() if k in enabled_agents}
     else:
@@ -148,7 +163,8 @@ async def stream_with_agents(
     # 收集所有代理的工具
     all_tools = set()
     for agent in agents_config.values():
-        all_tools.update(agent.get("tools", []))
+        if agent.tools:
+            all_tools.update(agent.tools)
 
     options = ClaudeAgentOptions(
         mcp_servers={"tools": tools_server},
@@ -166,6 +182,9 @@ async def stream_with_agents(
 
 分析用户需求，选择合适的代理来完成任务。""",
         max_turns=15,
+        env=env_vars,
+        stderr=stderr_callback,
+        extra_args={"debug-to-stderr": None},
     )
 
     yield sse_event("start", 
@@ -192,8 +211,26 @@ async def stream_with_agents(
                     usage=message.usage
                 )
 
-    except Exception as e:
-        yield sse_event("error", message=str(e))
+    except BaseException as e:
+        # 处理 ExceptionGroup（Python 3.11+ TaskGroup 异常）
+        error_msg = str(e)
+        error_type = type(e).__name__
+        
+        if hasattr(e, 'exceptions'):
+            sub_errors = [str(sub_e) for sub_e in e.exceptions]
+            error_msg = "; ".join(sub_errors)
+        
+        # 特殊处理 ProcessTransport 错误
+        if "ProcessTransport" in error_msg or "not ready for writing" in error_msg:
+            error_msg = "CLI 进程通信错误。使用 MCP Server 和子代理功能需要稳定的进程通信，建议使用官方 Anthropic API。"
+        
+        print(f"[ERROR] {error_type}: {error_msg}")
+        if stderr_logs:
+            print("[ERROR] 最后 5 条 CLI 日志:")
+            for log in stderr_logs[-5:]:
+                print(f"  > {log}")
+        
+        yield sse_event("error", message=error_msg)
 
     yield "data: [DONE]\n\n"
 
@@ -218,9 +255,9 @@ async def get_agents():
     return {
         "agents": {
             name: {
-                "description": agent["description"],
-                "tools": agent["tools"],
-                "model": agent.get("model", "default")
+                "description": agent.description,
+                "tools": agent.tools or [],
+                "model": agent.model or "default"
             }
             for name, agent in AGENTS.items()
         }

@@ -32,11 +32,17 @@ make install
 创建 `.env` 文件：
 
 ```bash
-ANTHROPIC_API_KEY=your_api_key_here
+ANTHROPIC_API_KEY=sk-ant-xxxxx  # 必须是 Anthropic 官方 API Key
 # 可选配置
-ANTHROPIC_BASE_URL=https://api.anthropic.com
 ANTHROPIC_MODEL=claude-sonnet-4-20250514
 ```
+
+**⚠️ 重要提示：**
+
+- **必须使用 Anthropic 官方 API**，获取地址：https://console.anthropic.com/
+- **不支持第三方 API**（如 OpenAI、DeepSeek、Kimi 等兼容接口）
+- API Key 必须以 `sk-ant-` 开头
+- 不要设置 `ANTHROPIC_BASE_URL`（除非使用企业版）
 
 ### 启动服务
 
@@ -133,10 +139,30 @@ make help       # 显示帮助
 - 代码审查代理 (Code Reviewer)
 - 多代理协作工作流
 
+## 🔧 故障排查
+
+遇到问题？查看详细指南：
+
+**常见错误：**
+- ❌ **`ProcessTransport is not ready for writing`** 
+  - 📖 [完全解决指南](./docs/PROCESSTRANSPORT_ERROR.md) ⭐ 必读！
+  - 🔍 [快速排查](./docs/troubleshooting.md#processtransport-is-not-ready-for-writing)
+  
+- ❌ **`ExceptionGroup: unhandled errors in a TaskGroup`**
+  - 🔍 [解决方案](./docs/troubleshooting.md#exceptiongroup-unhandled-errors-in-a-taskgroup)
+  
+- ❌ **认证失败 (401/403)**
+  - 🔍 [解决方案](./docs/troubleshooting.md#认证失败-401403)
+
+**示例代码：**
+- 📝 [文件检查点和会话恢复](./docs/examples/file_checkpointing.py)
+- 📝 [错误处理最佳实践](./demos/02_custom_tools/backend.py)
+
 ## 📚 参考资料
 
 - [Claude Agent SDK 官方文档](https://docs.anthropic.com/en/docs/agents/claude-agent-sdk)
 - [Anthropic API 文档](https://docs.anthropic.com/)
+- [故障排查指南](./docs/troubleshooting.md)
 
 ## 📄 License
 
